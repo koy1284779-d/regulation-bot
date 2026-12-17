@@ -7,19 +7,58 @@ import {
   buildSystemPrompt,
   type ChatAnswer,
 } from "@/lib/prompt";
+import { createRateLimiter, getClientIp } from "@/lib/rateLimit";
 
 const MODEL = "gpt-4o-mini";
 
+/** 요청 본문 크기 상한 (질문 500자를 넉넉히 담는 크기) */
+const MAX_BODY_BYTES = 8 * 1024;
+
+// 호출 횟수 제한 (AI 요금이 무한히 늘지 않게 한다)
+// - 한 사람(IP)당 1분에 10번
+// - 서버 전체로 1분에 100번
+const perIpLimiter = createRateLimiter({ limit: 10, windowMs: 60_000 });
+const globalLimiter = createRateLimiter({ limit: 100, windowMs: 60_000 });
+
 /** 화면에 보여 줄 오류 응답을 만든다. */
-function errorResponse(message: string, status: number) {
-  return Response.json({ error: message }, { status });
+function errorResponse(message: string, status: number, headers?: HeadersInit) {
+  return Response.json({ error: message }, { status, headers });
 }
 
 export async function POST(request: Request) {
+  // 0) 호출 횟수 제한: 본문을 읽거나 AI를 부르기 전에 가장 먼저 확인한다.
+  const ipCheck = perIpLimiter(getClientIp(request.headers));
+  if (!ipCheck.allowed) {
+    return errorResponse(
+      `질문이 너무 많습니다. ${ipCheck.retryAfterSec}초 뒤에 다시 시도해 주세요.`,
+      429,
+      { "Retry-After": String(ipCheck.retryAfterSec) },
+    );
+  }
+  const globalCheck = globalLimiter("all");
+  if (!globalCheck.allowed) {
+    return errorResponse(
+      "지금 질문이 많아 답하기 어렵습니다. 잠시 후 다시 시도해 주세요.",
+      429,
+      { "Retry-After": String(globalCheck.retryAfterSec) },
+    );
+  }
+
+  // 본문이 너무 크면 읽지 않고 거절한다.
+  const contentLength = Number(request.headers.get("content-length") ?? 0);
+  if (contentLength > MAX_BODY_BYTES) {
+    return errorResponse("요청이 너무 큽니다.", 413);
+  }
+
   // 1) 질문 꺼내기와 확인
   let question = "";
   try {
-    const body = await request.json();
+    // content-length를 속여 보내도 실제로 읽은 크기로 한 번 더 막는다.
+    const raw = await request.text();
+    if (new TextEncoder().encode(raw).length > MAX_BODY_BYTES) {
+      return errorResponse("요청이 너무 큽니다.", 413);
+    }
+    const body = JSON.parse(raw);
     question = typeof body?.question === "string" ? body.question.trim() : "";
   } catch {
     return errorResponse("요청 형식이 올바르지 않습니다.", 400);
