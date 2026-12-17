@@ -3,6 +3,13 @@
 // 질문을 입력하고 답을 받아 대화로 쌓아 보여 주는 채팅 화면
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
+/** 누르면 바로 보내지는 예시 질문 (자주 묻는 질문) */
+const EXAMPLE_QUESTIONS = [
+  "결혼하면 휴가가 며칠이에요?",
+  "연차는 반차로도 쓸 수 있나요?",
+  "건강검진 비용은 얼마까지 지원돼요?",
+];
+
 type Message =
   | { role: "user"; text: string }
   | { role: "bot"; text: string; sources: string[]; isError?: boolean };
@@ -112,6 +119,21 @@ export default function ChatBox() {
           )}
         </ul>
         <div ref={bottomRef} />
+      </div>
+
+      {/* 예시 질문 버튼: 누르면 그 질문을 바로 보낸다 */}
+      <div className="flex flex-wrap gap-2">
+        {EXAMPLE_QUESTIONS.map((question) => (
+          <button
+            key={question}
+            type="button"
+            onClick={() => send(question)}
+            disabled={loading}
+            className="rounded-full border border-blue-200 bg-blue-50 px-3 py-1.5 text-sm text-blue-700 hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-300 dark:hover:bg-blue-900"
+          >
+            {question}
+          </button>
+        ))}
       </div>
 
       {/* 입력창과 보내기 버튼 */}
