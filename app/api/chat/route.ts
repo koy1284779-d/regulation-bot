@@ -43,12 +43,23 @@ export async function POST(request: Request) {
   }
 
   // 3) 규정 문서와 규칙으로 지시문 만들기
-  const docs = await loadRegulations();
-  const system = buildSystemPrompt(docs);
+  let system = "";
+  try {
+    const docs = await loadRegulations();
+    if (docs.length === 0) throw new Error("규정 문서가 없습니다.");
+    system = buildSystemPrompt(docs);
+  } catch (error) {
+    console.error("[api/chat] 규정 문서 읽기 실패:", error);
+    return errorResponse(
+      "규정 문서를 불러오지 못했습니다. 관리팀에 알려 주세요.",
+      500,
+    );
+  }
 
   // 4) OpenAI에 묻기
   try {
-    const client = new OpenAI();
+    // 응답이 20초 넘게 없으면 포기해서 화면이 계속 기다리지 않게 한다.
+    const client = new OpenAI({ timeout: 20_000, maxRetries: 1 });
     const completion = await client.chat.completions.create({
       model: MODEL,
       // 같은 질문에는 늘 같은 답이 나오도록 무작위성을 끈다.
@@ -85,7 +96,17 @@ export async function POST(request: Request) {
       );
     }
 
-    const answer = JSON.parse(message.content) as ChatAnswer;
+    // AI 답이 정해진 모양이 아니면 화면에 깨진 내용을 보내지 않는다.
+    let answer: ChatAnswer;
+    try {
+      answer = JSON.parse(message.content) as ChatAnswer;
+    } catch {
+      console.error("[api/chat] AI 답변 형식 오류:", message.content);
+      return errorResponse(
+        "답변을 만들지 못했습니다. 잠시 후 다시 시도해 주세요.",
+        502,
+      );
+    }
     return Response.json(answer);
   } catch (error) {
     console.error("[api/chat] OpenAI 호출 실패:", error);
@@ -93,6 +114,12 @@ export async function POST(request: Request) {
       return errorResponse(
         "AI 연결 설정(API 키)에 문제가 있습니다. 관리자에게 알려 주세요.",
         500,
+      );
+    }
+    if (error instanceof OpenAI.APIConnectionTimeoutError) {
+      return errorResponse(
+        "AI 응답이 너무 늦어 멈췄습니다. 잠시 후 다시 시도해 주세요.",
+        504,
       );
     }
     if (error instanceof OpenAI.RateLimitError) {

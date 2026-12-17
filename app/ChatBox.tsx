@@ -18,6 +18,8 @@ export default function ChatBox() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
+  // 입력창 아래에 잠깐 보여 줄 안내 문구 (예: 빈 질문)
+  const [notice, setNotice] = useState("");
   const bottomRef = useRef<HTMLDivElement>(null);
 
   // 새 메시지가 생기면 맨 아래로 스크롤한다.
@@ -27,8 +29,13 @@ export default function ChatBox() {
 
   async function send(question: string) {
     const trimmed = question.trim();
-    if (!trimmed || loading) return;
+    if (loading) return;
+    if (!trimmed) {
+      setNotice("질문을 입력해 주세요.");
+      return;
+    }
 
+    setNotice("");
     setMessages((prev) => [...prev, { role: "user", text: trimmed }]);
     setInput("");
     setLoading(true);
@@ -38,13 +45,22 @@ export default function ChatBox() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ question: trimmed }),
+        // 서버가 30초 넘게 답하지 않으면 기다리기를 멈춘다.
+        signal: AbortSignal.timeout(30_000),
       });
       const data = await res.json();
 
-      if (data.error) {
+      if (data.error || typeof data.answer !== "string") {
         setMessages((prev) => [
           ...prev,
-          { role: "bot", text: data.error, sources: [], isError: true },
+          {
+            role: "bot",
+            text:
+              data.error ??
+              "답변을 만들지 못했습니다. 잠시 후 다시 시도해 주세요.",
+            sources: [],
+            isError: true,
+          },
         ]);
       } else {
         setMessages((prev) => [
@@ -140,7 +156,10 @@ export default function ChatBox() {
       <form onSubmit={handleSubmit} className="flex gap-2">
         <input
           value={input}
-          onChange={(e) => setInput(e.target.value)}
+          onChange={(e) => {
+            setInput(e.target.value);
+            setNotice("");
+          }}
           placeholder="예: 결혼하면 휴가가 며칠이에요?"
           maxLength={500}
           disabled={loading}
@@ -148,12 +167,17 @@ export default function ChatBox() {
         />
         <button
           type="submit"
-          disabled={loading || !input.trim()}
+          disabled={loading}
           className="rounded-xl bg-blue-600 px-5 py-3 font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
         >
           보내기
         </button>
       </form>
+      {notice && (
+        <p role="alert" className="-mt-2 text-sm text-red-600 dark:text-red-400">
+          {notice}
+        </p>
+      )}
     </div>
   );
 }
