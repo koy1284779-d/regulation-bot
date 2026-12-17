@@ -1,36 +1,89 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# 규정봇 — 휴가·복리후생 규정 안내 챗봇
 
-## Getting Started
+직원이 휴가나 복리후생에 대해 물으면, **사내 규정 문서를 근거로 답하고 근거 조항을 함께 보여 주는** AI 챗봇입니다.
+일반적인 중소기업에서 관리팀이 같은 규정 문의에 반복해서 답하느라 시간을 쓰는 문제를 줄이기 위해 만들었습니다.
 
-First, run the development server:
+> 이 저장소의 규정 문서(`data/regulations/`)는 **실습용 가상 샘플**이며, 실제 회사 규정이 아닙니다.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## 주요 기능
+
+| 구분 | 기능 |
+|---|---|
+| must ① | 규정을 근거로 답하고, 근거 조항(예: 휴가규정 제6조)을 함께 보여 준다 |
+| must ② | 규정에 없는 질문에는 지어내지 않고 "규정에서 찾을 수 없습니다. 관리팀에 문의해 주세요."라고 안내한다 |
+| nice | 자주 묻는 질문 3개를 예시 버튼으로 제공한다 |
+
+그 밖에 빈 질문, AI 연결 실패, 과도한 호출(IP당 분당 10회, 전체 분당 100회 제한)에도 화면이 멈추지 않고 알기 쉬운 안내를 보여 줍니다.
+
+## 동작 방식
+
+```
+직원이 질문 입력 (또는 예시 버튼)
+  → 서버(/api/chat)가 규정 문서 2개와 "AI가 지킬 규칙"을 붙여 OpenAI(gpt-4o-mini)에 전달
+  → AI가 근거 조항과 답을 정해진 JSON 형식으로 작성
+  → 화면에 답과 근거 조항 표시
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+- API 키는 서버에서만 읽으며 브라우저로 보내지 않습니다.
+- 데이터베이스와 로그인은 없고, 대화 기록도 저장하지 않습니다.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## 기술 스택
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- [Next.js](https://nextjs.org) 16 (App Router) — 화면과 서버 API를 한 프로젝트에서 처리, Vercel 배포
+- [OpenAI API](https://platform.openai.com) (`gpt-4o-mini`) — 규정 문서를 읽고 답을 작성
+- Tailwind CSS — 화면 꾸미기
+- Node 내장 테스트(`node --test`) — 핵심 동작 테스트
 
-## Learn More
+## 폴더 구성
 
-To learn more about Next.js, take a look at the following resources:
+| 경로 | 내용 |
+|---|---|
+| `app/page.tsx`, `app/ChatBox.tsx` | 채팅 화면 |
+| `app/api/chat/route.ts` | 질문을 받아 답을 돌려주는 서버 API |
+| `lib/regulations.ts` | 규정 문서 읽기 |
+| `lib/prompt.ts` | AI가 지킬 규칙, 지시문, 답변 형식 |
+| `lib/rateLimit.ts` | 호출 횟수 제한 |
+| `lib/*.test.mts` | 핵심 동작 테스트 |
+| `data/regulations/` | 가상 샘플 규정 (휴가규정, 복리후생규정) |
+| `data/정답표.md` | 성공 기준 확인용 질문 10개와 정답 |
+| `PRD.md` | 서비스 기획서 |
+| `PLAN.md` | 구현 계획과 성공 기준 |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## 내 컴퓨터에서 실행하기
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+1. 의존성 설치
 
-## Deploy on Vercel
+   ```bash
+   npm install
+   ```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+2. 프로젝트 맨 위에 `.env` 파일을 만들고 OpenAI 키를 넣습니다. (`.env`는 깃에 올라가지 않습니다)
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+   ```
+   OPENAI_API_KEY=여기에_키_입력
+   ```
+
+3. 개발 서버 실행 후 브라우저에서 http://localhost:3000 열기
+
+   ```bash
+   npm run dev
+   ```
+
+## 검사 명령
+
+```bash
+npm test        # 핵심 동작 테스트
+npm run lint    # 코드 검사
+npm run build   # 배포용 빌드
+```
+
+## 성공 기준 (PLAN.md)
+
+1. 자주 묻는 질문 10개 중 9개 이상에서 규정과 같은 답과 근거 조항이 나온다.
+2. 규정에 없는 질문에는 지어내지 않고 정해진 안내 문구로 답한다.
+3. 빈 질문이나 AI 연결 실패에도 화면이 멈추지 않고 알기 쉬운 오류 문구가 나온다.
+4. 예시 질문 버튼을 누르면 10초 안에 답이 나온다.
+
+## 작성자
+
+권오용 · 2026-12-17
