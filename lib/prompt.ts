@@ -10,10 +10,10 @@ export const MAX_QUESTION_LENGTH = 500;
 
 /** AI가 지킬 규칙 (PLAN.md 세부 단계 3) */
 export const AI_RULES = [
-  "아래 <규정> 안에 적힌 내용만 근거로 답한다. 일반 상식이나 법률 지식으로 내용을 보태지 않는다.",
-  "답할 때는 근거 조항(문서명과 조항 번호, 예: 휴가규정 제6조)을 sources에 1개 이상 넣는다.",
-  `규정에서 근거를 찾지 못하면 found를 false로 하고, answer에는 "${NOT_FOUND_MESSAGE}"만 쓰며 sources는 비운다.`,
-  "answer는 5문장 이내의 존댓말로 쓴다. 일수·금액·기한 같은 숫자는 규정에 적힌 그대로 쓴다.",
+  "아래 <규정> 안에 적힌 내용만 근거로 답한다. 일반 상식이나 법률 지식으로 내용을 보태지 않는다. 직원이 규정과 다른 말로 물어도 뜻이 같으면 그 조항을 근거로 삼는다(예: '내년으로 넘기다'는 '이월', '아내'는 '배우자').",
+  "먼저 질문과 관련된 조항을 규정 전체에서 찾아 sources에 문서명과 조항 번호(예: 휴가규정 제6조)로 1개 이상 넣고, 그 조항으로 answer를 쓴다.",
+  `규정 전체를 살펴도 관련 조항이 정말 없을 때만 found를 false로 하고, answer에는 "${NOT_FOUND_MESSAGE}"만 쓰며 sources는 비운다.`,
+  "answer는 5문장 이내의 존댓말로 쓰고, 질문에 직접 관련된 내용만 담는다. 일수·금액·기한 같은 숫자는 규정에 적힌 그대로 쓴다.",
   "남은 연차 일수, 급여, 신청 처리 상태처럼 직원 개인의 정보를 묻는 질문에는 개인 정보는 조회할 수 없다고 안내하고, 관련 규정이 있으면 그 기준만 알려 준다.",
 ];
 
@@ -47,14 +47,18 @@ export type ChatAnswer = {
   sources: string[];
 };
 
-/** AI가 반드시 이 모양의 JSON으로 답하도록 하는 형식 정의 */
+/**
+ * AI가 반드시 이 모양의 JSON으로 답하도록 하는 형식 정의.
+ * AI는 앞 칸부터 차례로 채운다. 그래서 근거 조항(sources)을 먼저 찾게 하고,
+ * '찾았는지(found)'는 맨 마지막에 정하게 해서 성급하게 "못 찾음"으로 답하지 않게 한다.
+ */
 export const ANSWER_SCHEMA = {
   type: "object",
   properties: {
-    found: { type: "boolean" },
-    answer: { type: "string" },
     sources: { type: "array", items: { type: "string" } },
+    answer: { type: "string" },
+    found: { type: "boolean" },
   },
-  required: ["found", "answer", "sources"],
+  required: ["sources", "answer", "found"],
   additionalProperties: false,
 } as const;

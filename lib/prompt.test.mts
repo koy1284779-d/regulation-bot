@@ -38,7 +38,12 @@ test("같은 문서로 만들면 지시문이 늘 똑같다 (캐시가 맞도록
   assert.equal(buildSystemPrompt(sampleDocs), buildSystemPrompt(sampleDocs));
 });
 
-test("답변 형식은 found·answer·sources만 받는다", () => {
-  assert.deepEqual([...ANSWER_SCHEMA.required], ["found", "answer", "sources"]);
+test("답변 형식은 근거→답→찾았는지 순서의 세 칸만 받는다", () => {
+  assert.deepEqual([...ANSWER_SCHEMA.required], ["sources", "answer", "found"]);
+  assert.deepEqual(Object.keys(ANSWER_SCHEMA.properties), [
+    "sources",
+    "answer",
+    "found",
+  ]);
   assert.equal(ANSWER_SCHEMA.additionalProperties, false);
 });
